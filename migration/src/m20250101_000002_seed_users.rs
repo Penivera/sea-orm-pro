@@ -46,25 +46,6 @@ impl MigrationTrait for Migration {
             .to_owned();
         manager.exec_stmt(insert).await?;
 
-        let insert = Query::insert()
-            .into_table(User::Table)
-            .columns([
-                User::Pid,
-                User::Email,
-                User::Password,
-                User::ApiKey,
-                User::Name,
-            ])
-            .values_panic([
-                Uuid::new_v4().into(),
-                "public@sea-ql.org".into(),
-                hash_password("demo@sea-ql.org")?.into(),
-                format!("lo-{}", Uuid::new_v4()).into(),
-                "Public".into(),
-            ])
-            .to_owned();
-        manager.exec_stmt(insert).await?;
-
         Ok(())
     }
 

@@ -19,9 +19,6 @@ lazy_static::lazy_static! {
             ..Default::default()
         }
     };
-    // Start: Scaffold //
-    static ref DEMO_SITE: bool = env::var_os("DEMO_SITE").unwrap_or_default() == "true";
-    // End: Scaffold //
 }
 
 pub fn schema(
@@ -40,43 +37,6 @@ pub fn schema(
         .schema_builder()
         // GraphQL schema with database connection
         .data(database)
-        // Start: Scaffold //
-        .extension(Readonly)
-        // End: Scaffold //
         .finish()
 }
 
-// Start: Scaffold //
-pub struct Readonly;
-
-impl ExtensionFactory for Readonly {
-    fn create(&self) -> Arc<dyn Extension> {
-        Arc::new(ReadonlyExtension)
-    }
-}
-
-struct ReadonlyExtension;
-
-#[async_trait::async_trait]
-impl Extension for ReadonlyExtension {
-    async fn parse_query(
-        &self,
-        ctx: &ExtensionContext<'_>,
-        query: &str,
-        variables: &Variables,
-        next: NextParseQuery<'_>,
-    ) -> ServerResult<ExecutableDocument> {
-        let document = next.run(ctx, query, variables).await?;
-        if *DEMO_SITE {
-            let is_mutation = document
-                .operations
-                .iter()
-                .any(|(_, operation)| matches!(operation.node.ty, OperationType::Mutation));
-            if is_mutation {
-                return Err(ServerError::new("Demo Site is Readonly, to test the full CRUD please run the demo on your local machine", None));
-            }
-        }
-        Ok(document)
-    }
-}
-// End: Scaffold //

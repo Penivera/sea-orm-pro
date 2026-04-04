@@ -4,7 +4,9 @@ use async_graphql::{
 };
 use async_graphql_axum::GraphQLRequest;
 use loco_rs::prelude::*;
+use sea_orm::{Condition, QueryFilter};
 use seaography::async_graphql;
+use tracing::warn;
 
 async fn graphql_playground() -> Result<Response> {
     // Setup GraphQL playground web and specify the endpoint for GraphQL resolver
@@ -24,8 +26,13 @@ async fn graphql_handler(
     State(ctx): State<AppContext>,
     gql_req: GraphQLRequest,
 ) -> Result<async_graphql_axum::GraphQLResponse, (axum::http::StatusCode, &'static str)> {
-    let user = crate::models::user::Entity::find()
-        .filter(crate::models::user::Column::Email.eq(auth.claims.pid))
+    let pid = auth.claims.pid;
+    let django_user = crate::models::users_user::Entity::find()
+        .filter(
+            Condition::any()
+                .add(crate::models::users_user::Column::Email.eq(pid.clone()))
+                .add(crate::models::users_user::Column::Username.eq(pid.clone())),
+        )
         .one(&ctx.db)
         .await
         .map_err(|_| {
@@ -33,11 +40,34 @@ async fn graphql_handler(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 "Database error",
             )
-        })?
-        .ok_or((axum::http::StatusCode::UNAUTHORIZED, "User not found"))?;
+        })?;
+
+    let legacy_user = if django_user.is_none() {
+        crate::models::user::Entity::find()
+            .filter(crate::models::user::Column::Email.eq(pid))
+            .one(&ctx.db)
+            .await
+            .map_err(|_| {
+                (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    "Database error",
+                )
+            })?
+    } else {
+        None
+    };
+
+    let user_id = match (django_user, legacy_user) {
+        (Some(user), _) => user.id,
+        (None, Some(user)) => user.id,
+        (None, None) => {
+            warn!("JWT subject was valid but no matching users_user row was found; continuing with anonymous user context");
+            0
+        }
+    };
 
     let mut gql_req = gql_req.into_inner();
-    gql_req = gql_req.data(seaography::UserContext { user_id: user.id });
+    gql_req = gql_req.data(seaography::UserContext { user_id });
 
     let schema: Schema = ctx.shared_store.get().ok_or((
         axum::http::StatusCode::INTERNAL_SERVER_ERROR,
