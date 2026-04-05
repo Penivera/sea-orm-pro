@@ -5,6 +5,95 @@
 
 ## Installation
 
+## Actix Web Integration
+
+You can also consume this crate as an Actix Web module and mount SeaORM Pro admin routes into an existing server.
+
+Enable the Actix integration feature:
+
+```toml
+[dependencies]
+sea-orm-pro-backend = { path = "../sea-orm-pro", default-features = false, features = ["actix-integration", "sqlx-postgres"] }
+```
+
+Mount it in your Actix application:
+
+```rust
+use sea_orm_pro_backend::actix_integration::{SeaOrmProActixConfigurator, SeaOrmProActixOptions};
+
+let sea_orm_pro_admin = SeaOrmProActixConfigurator::new(
+    SeaOrmProActixOptions::new(db.clone(), secret_key.clone())
+        .with_production(!debug)
+        .with_admin_base_path("/admin"),
+)?;
+
+HttpServer::new(move || {
+    let sea_orm_pro_admin = sea_orm_pro_admin.clone();
+
+    App::new()
+        .configure(move |cfg| sea_orm_pro_admin.configure(cfg))
+});
+```
+
+This keeps your app and SeaORM Pro routes on the same Actix server process.
+
+### Using Custom Entities
+
+If you want to use SeaORM Pro admin interface with your own Sea-ORM entities instead of the built-in ones:
+
+1. Build your own GraphQL schema using seaography:
+
+```rust
+use sea_orm::DatabaseConnection;
+use seaography::Builder;
+use async_graphql::dynamic::Schema;
+
+// Your custom entities module
+mod my_entities {
+    pub use super::my_generated_entities::*;
+}
+
+pub fn build_custom_schema(
+    db: DatabaseConnection,
+    depth: Option<usize>,
+    complexity: Option<usize>,
+) -> Result<Schema, async_graphql::dynamic::SchemaError> {
+    let builder = Builder::new(&Default::default(), db.clone());
+    
+    // Register your custom entities
+    let builder = register_my_entities(builder);
+    
+    builder
+        .set_depth_limit(depth)
+        .set_complexity_limit(complexity)
+        .schema_builder()
+        .data(db)
+        .finish()
+}
+
+// Helper to register your entities (similar to sea-orm-pro's register_entity_modules)
+fn register_my_entities(builder: Builder) -> Builder {
+    builder
+        // Add your entity registrations here
+}
+```
+
+2. Pass the custom schema to SeaOrmProActixConfigurator:
+
+```rust
+use sea_orm_pro_backend::actix_integration::{SeaOrmProActixConfigurator, SeaOrmProActixOptions};
+
+let custom_schema = build_custom_schema(db.clone(), Some(100), Some(1000))?;
+
+let sea_orm_pro_admin = SeaOrmProActixConfigurator::new(
+    SeaOrmProActixOptions::new(db.clone(), secret_key.clone())
+        .with_custom_schema(custom_schema)
+        .with_admin_base_path("/admin"),
+)?;
+```
+
+This way, the SeaORM Pro admin interface will expose your custom entities through GraphQL.
+
 1. Modify `.env` with your database credentials, here it uses SQLite as the default database, so you don't have to setup anything.
 
 ```sh

@@ -1,6 +1,12 @@
+#[cfg(feature = "loco-app")]
 pub mod app;
+#[cfg(feature = "actix-integration")]
+pub mod actix_integration;
+#[cfg(feature = "loco-app")]
 pub mod controllers;
 pub mod graphql;
+#[cfg(feature = "loco-app")]
 pub mod initializers;
 pub mod models;
+#[cfg(feature = "loco-app")]
 pub mod tasks;

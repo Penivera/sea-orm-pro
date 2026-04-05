@@ -1,14 +1,8 @@
-use async_graphql::{
-    dynamic::*,
-    extensions::{Extension, ExtensionContext, ExtensionFactory, NextParseQuery},
-    parser::types::{ExecutableDocument, OperationType},
-    ServerError, ServerResult, Variables,
-};
+use async_graphql::dynamic::*;
 use sea_orm::DatabaseConnection;
 use seaography::{
     async_graphql, lazy_static, Builder, BuilderContext, LifecycleHooks, MultiLifecycleHooks,
 };
-use std::{env, sync::Arc};
 
 lazy_static::lazy_static! {
     static ref CONTEXT: BuilderContext = {
